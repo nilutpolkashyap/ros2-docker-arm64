@@ -1,0 +1,68 @@
+version: '3.8'
+
+services:
+  ros2-talker:
+    build:
+      context: .
+      dockerfile: dockerfile.ros2-pi
+    container_name: ros2-talker
+    network_mode: host
+    deploy:
+      resources:
+        limits:
+          cpus: '2.0'    # Don't use all 4 cores
+    devices:
+      - /dev/i2c-1:/dev/i2c-1  # I2C access
+      - /dev/gpiomem:/dev/gpiomem  # GPIO access
+      - /dev/dri:/dev/dri  # GPU access
+    volumes:
+      - /home/pi/my_ros2_workspace:/ros2_ws
+      - ./cyclonedds.xml :/config/cyclonedds.xml    # Mount the config file
+      - /dev:/dev
+    environment:
+      - OMP_NUM_THREADS=2     # Limit OpenMP threads
+      - ROS_DOMAIN_ID=42
+      - RMW_IMPLEMENTATION=rmw_cyclonedds_cpp
+      - CYCLONEDDS_URI=file:///config/cyclonedds.xml    # Tell ROS 2 to use it
+      - LD_LIBRARY_PATH=/usr/lib/aarch64-linux-gnu/tegra:/usr/lib/aarch64-linux-gnu/tegra-egl:${LD_LIBRARY_PATH}
+    privileged: true  # For hardware access
+    command: >
+      bash -c "source /opt/ros/humble/setup.bash &&
+               cd /ros2_ws &&
+               colcon build --packages-select py_pubsub &&
+               source install/setup.bash &&
+               ros2 run py_pubsub talker"
+    restart: unless-stopped
+
+  ros2-listener:
+    build:
+      context: .
+      dockerfile: dockerfile.ros2-pi
+    container_name: ros2-listener
+    network_mode: host
+    deploy:
+      resources:
+        limits:
+          cpus: '2.0'
+    devices:
+      - /dev/i2c-1:/dev/i2c-1  
+      - /dev/gpiomem:/dev/gpiomem  
+      - /dev/dri:/dev/dri  
+    volumes:
+      - /home/pi/my_ros2_workspace:/ros2_ws
+      - ./cyclonedds.xml :/config/cyclonedds.xml
+      - /dev:/dev
+    environment:
+      - OMP_NUM_THREADS=2  
+      - ROS_DOMAIN_ID=42
+      - RMW_IMPLEMENTATION=rmw_cyclonedds_cpp
+      - CYCLONEDDS_URI=file:///config/cyclonedds.xml  
+      - LD_LIBRARY_PATH=/usr/lib/aarch64-linux-gnu/tegra:/usr/lib/aarch64-linux-gnu/tegra-egl:${LD_LIBRARY_PATH}
+    privileged: true
+    command: >
+      bash -c "source /opt/ros/humble/setup.bash &&
+               cd /ros2_ws &&
+               colcon build --packages-select py_pubsub &&
+               source install/setup.bash &&
+               ros2 run py_pubsub listener"
+    restart: unless-stopped

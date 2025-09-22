@@ -1,0 +1,35 @@
+# Build stage - includes all build tools
+FROM ros:humble-ros-base AS builder
+
+WORKDIR /ros2_ws
+
+# Copy source code if src directory exists
+COPY src/ src/
+
+# Install build dependencies (these won't be in final image)
+RUN apt-get update && apt-get install -y \
+    python3-colcon-common-extensions \
+    build-essential \
+    cmake \
+    && rm -rf /var/lib/apt/lists/*
+
+# Build the workspace
+RUN . /opt/ros/humble/setup.sh && colcon build --cmake-args -DCMAKE_BUILD_TYPE=Release
+
+# Runtime stage - much smaller, only includes what's needed to run
+FROM ros:humble-ros-base
+
+# Copy only the built artifacts (not the source or build tools)
+COPY --from=builder /ros2_ws/install /ros2_ws/install
+
+# Install only runtime dependencies
+RUN apt-get update && apt-get install -y \
+    python3-pip \
+    && rm -rf /var/lib/apt/lists/*
+
+# Set up environment
+RUN echo "source /opt/ros/humble/setup.bash" >> ~/.bashrc
+RUN echo "source /ros2_ws/install/setup.bash" >> ~/.bashrc
+
+WORKDIR /ros2_ws
+CMD ["bash"]
